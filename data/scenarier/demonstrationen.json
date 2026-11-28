@@ -7,6 +7,7 @@
   "passtid": "08:00–12:00",
   "starttid": "10:02",
   "tidsfaktor": 6,
+  "brus_tyst_forsta_s": 90,
   "vader": "Mulet · 6°C",
   "vaderlag": [
     "mulet"

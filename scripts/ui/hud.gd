@@ -374,14 +374,14 @@ func _uppdatera_bubblor(delta: float) -> void:
 		if b["stig"]:
 			pos.y -= (float(b["start"]) - float(b["t"])) * 18.0
 		nod.position = (pos - Vector2(nod.size.x / 2.0, nod.size.y)).round()
-	_undvik_overlapp()
+	_undvik_overlapp(delta)
 
 
 ## Flyttar bubblor som överlappar: äldre bubblor ligger kvar, nyare staplas
 ## ovanför (eller nedanför om de skulle hamna utanför skärmen). En bubbla
 ## behåller sin förskjutning tills den försvinner, så att den inte hoppar
 ## tillbaka när en annan bubbla tas bort.
-func _undvik_overlapp() -> void:
+func _undvik_overlapp(delta := 0.0) -> void:
 	var placerade: Array[Rect2] = []
 	var skarm := get_viewport_rect().size
 	# Personer i händelser (alla synliga figurer utom vi själva) får inte skymmas:
@@ -402,6 +402,26 @@ func _undvik_overlapp() -> void:
 			continue
 		var naturlig_y := nod.position.y
 		var r := Rect2(nod.position + Vector2(0.0, float(b.get("dy", 0.0))), nod.size).grow(3.0)
+		# Stabilitet: en placerad pratbubbla ligger kvar på sin plats (följer bara
+		# den som pratar) så länge den inte krockar med en äldre bubbla – och även
+		# då först efter en halv sekund. Figurer som går förbi flyttar den inte.
+		if b["typ"] == "prat" and b.has("huvud") and bool(b.get("placerad", false)):
+			var kvar := r
+			if int(b.get("sida", -1)) >= 0:
+				kvar = _sidplatser(nod, b["huvud"], skarm)[int(b["sida"])]
+			var krockar := kvar.position.x < -9999.0
+			for p in placerade:
+				if kvar.intersects(p):
+					krockar = true
+					break
+			b["krock_t"] = float(b.get("krock_t", 0.0)) + delta if krockar else 0.0
+			if float(b["krock_t"]) < 0.5 and kvar.position.x > -9999.0:
+				placerade.append(kvar)
+				nod.position = (kvar.position + Vector2(3.0, 3.0)).round()
+				nod.modulate.a = 1.0
+				_rita_streck(b, nod)
+				continue
+			b["krock_t"] = 0.0
 		# Pratbubblor: hellre åt sidan (med talstreck) än ovanpå någon annan.
 		var sida := -1
 		if b["typ"] == "prat" and b.has("huvud"):
@@ -448,6 +468,7 @@ func _undvik_overlapp() -> void:
 		placerade.append(r)
 		nod.position = (r.position + Vector2(3.0, 3.0)).round()
 		nod.modulate.a = 1.0
+		b["placerad"] = true
 		_rita_streck(b, nod)
 		if bool(b.get("utanfor", false)):
 			b["fast_pos"] = nod.position
