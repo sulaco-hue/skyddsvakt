@@ -445,6 +445,7 @@ func _process(delta: float) -> void:
 	_uppdatera_menyljud()
 	if not Spel.klocka_igang:
 		return
+	_uppdatera_ledd()
 	_uppdatera_upptackt(delta)
 	_uppdatera_rimlighet()
 	_uppdatera_angripare(delta)
@@ -2024,8 +2025,53 @@ func _satt_vid_grinden(id: String) -> void:
 		"intervall": cfg.get("intervall_s", [7.0, 12.0]), "sprite": str(cfg.get("sprite", ""))}
 	var repl: Array = _sittande[id]["repliker"]
 	repl.shuffle()
-	n.framme.connect(_satter_sig.bind(id), CONNECT_ONE_SHOT)
-	varld.flytta_npc(id, varld.punkt(cfg.get("plats", "grind_ute")))
+	# Vi leder personen till platsen: han följer tätt intill vår gubbe.
+	var plats: Vector2i = varld.punkt(cfg.get("plats", "grind_ute"))
+	var bredvid := varld.narmaste_fria(plats + Vector2i(-1, 0), plats)
+	_leds = {"id": id, "plats": plats, "bredvid": bredvid}
+	n.stanna()
+	if bredvid.x < 0 or not (varld.spelare.cell == bredvid or varld.ga_till(bredvid)):
+		_leds = {}
+		n.framme.connect(_satter_sig.bind(id), CONNECT_ONE_SHOT)
+		varld.flytta_npc(id, plats)
+		return
+	if varld.spelare.cell == bredvid:
+		_framme_med_ledd()
+	else:
+		varld.spelare.framme.connect(_framme_med_ledd, CONNECT_ONE_SHOT)
+
+
+## Personen som leds följer med vår gubbe (se _satt_vid_grinden).
+var _leds: Dictionary = {}
+
+
+func _uppdatera_ledd() -> void:
+	if _leds.is_empty():
+		return
+	var n: Aktor = varld.npcer.get(str(_leds["id"]))
+	if n == null:
+		_leds = {}
+		return
+	n.cell = varld.spelare.cell
+	n.position = varld.spelare.position + Vector2(8, 3)
+
+
+func _framme_med_ledd() -> void:
+	if _leds.is_empty():
+		return
+	var id := str(_leds["id"])
+	var n: Aktor = varld.npcer.get(id)
+	var plats: Vector2i = _leds["plats"]
+	# Har vi gått någon annanstans följer han med dit, och vi fortsätter till platsen.
+	if varld.avstand(varld.spelare.cell, plats) > 1 and varld.ga_till(_leds["bredvid"]):
+		varld.spelare.framme.connect(_framme_med_ledd, CONNECT_ONE_SHOT)
+		return
+	_leds = {}
+	if n == null:
+		return
+	n.cell = plats
+	n.position = varld.cell_pos(plats)
+	_satter_sig(id)
 
 
 func _satter_sig(id: String) -> void:
